@@ -1,0 +1,38 @@
+name: Aggiorna dati
+
+on:
+  workflow_dispatch:
+  schedule:                 # orari UTC: in Italia +1 ora d'inverno, +2 d'estate
+    - cron: "7 5 * * *"
+    - cron: "7 12 * * *"
+    - cron: "7 21 * * *"
+
+permissions:
+  contents: write           # serve solo per stato.txt, qui sotto
+
+concurrency: aggiorna
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python aggiorna.py
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      # GitHub spegne gli orari automatici dopo 60 giorni senza modifiche: un commit al mese lo evita
+      - name: Tieni attivi gli orari
+        if: always()
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2592000 ]; then
+            date -u > stato.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add stato.txt && git commit -m "Tieni attivi gli orari" && git pull --rebase && git push
+          fi
